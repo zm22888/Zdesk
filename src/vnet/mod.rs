@@ -838,14 +838,23 @@ mod tests {
         let id_b = mgr_b
             .run_network_instance(toml_b, ConfigFileControl::STATIC_CONFIG)
             .unwrap();
+        // Wait for Node B's listener to be ready before starting Node A (matters on slower 2-core CI VMs)
+        for _ in 0..50 {
+            if let Some(info) = mgr_b.network_info(id_b).await {
+                if info.running {
+                    break;
+                }
+            }
+            sleep(Duration::from_millis(200)).await;
+        }
         sleep(Duration::from_millis(300)).await;
         let id_a = mgr_a
             .run_network_instance(toml_a, ConfigFileControl::STATIC_CONFIG)
             .unwrap();
 
-        // Wait up to 15s for Node A to discover Node B in its route table
+        // Wait up to 30s for Node A to discover Node B in its route table
         let mut discovered = None;
-        for _ in 0..75 {
+        for _ in 0..150 {
             if let Some(info) = mgr_a.network_info(id_a).await {
                 let peers = extract_peers_from_info(&info);
                 if let Some(p) = peers.into_iter().find(|p| p.ipv4 == "10.144.88.2") {
@@ -855,7 +864,7 @@ mod tests {
             }
             sleep(Duration::from_millis(200)).await;
         }
-        let peer_b = discovered.expect("Node A did not discover Node B within 15s");
+        let peer_b = discovered.expect("Node A did not discover Node B within 30s");
         assert_eq!(peer_b.hostname, "zdesk-node-b");
         assert!(peer_b.is_p2p, "Expected direct P2P route, got {:?}", peer_b);
 

@@ -15,8 +15,12 @@ env:
 
 jobs:
   generate-bridge:
-    name: Generate Flutter Rust Bridge
-    runs-on: ubuntu-22.04
+    name: Generate Bridge (${{ matrix.flutter_version }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter_version: ["3.24.5", "3.44.9"]
     steps:
       - name: Checkout Zdesk
         uses: actions/checkout@v4
@@ -37,15 +41,20 @@ jobs:
       - name: Install Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
+          flutter-version: ${{ matrix.flutter_version }}
           channel: stable
+
+      - name: Apply Flutter 3.44 patches (when 3.44.9)
+        if: matrix.flutter_version == '3.44.9'
+        working-directory: zdesk
+        run: bash .github/patches/apply_flutter_3.44_source_patches.sh
 
       - name: Cache flutter_rust_bridge_codegen
         id: cache-frb
         uses: actions/cache@v4
         with:
           path: ~/.cargo/bin/flutter_rust_bridge_codegen
-          key: frb-codegen-${{ env.FLUTTER_RUST_BRIDGE_VERSION }}
+          key: frb-codegen-${{ env.FLUTTER_RUST_BRIDGE_VERSION }}-u24
 
       - name: Install codegen dependencies
         run: |
@@ -68,11 +77,12 @@ jobs:
       - name: Upload bridge artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: zdesk-bridge
+          name: zdesk-bridge-${{ matrix.flutter_version }}
           path: |
             zdesk/src/bridge_generated.rs
             zdesk/src/bridge_generated.io.rs
             zdesk/flutter/lib/generated_bridge.dart
+            zdesk/flutter/lib/generated_bridge.freezed.dart
             zdesk/flutter/macos/Runner/bridge_generated.h
             zdesk/flutter/ios/Runner/bridge_generated.h
 
@@ -97,7 +107,7 @@ jobs:
       - name: Restore bridge files
         uses: actions/download-artifact@v4
         with:
-          name: zdesk-bridge
+          name: zdesk-bridge-3.24.5
           path: zdesk
 
       - name: Install Rust (stable >= 1.95)
@@ -179,7 +189,7 @@ jobs:
       - name: Restore bridge files
         uses: actions/download-artifact@v4
         with:
-          name: zdesk-bridge
+          name: zdesk-bridge-${{ matrix.flutter_version }}
           path: zdesk
 
       - name: Install Rust (stable >= 1.95)
@@ -190,6 +200,13 @@ jobs:
         with:
           flutter-version: ${{ matrix.flutter_version }}
           channel: stable
+
+      - name: Apply Flutter 3.44 patches (arm64)
+        if: matrix.flutter_version == '3.44.9'
+        working-directory: zdesk
+        run: |
+          brew install gnu-sed
+          PATH="/opt/homebrew/opt/gnu-sed/libexec/gnubin:/usr/local/opt/gnu-sed/libexec/gnubin:$PATH" bash .github/patches/apply_flutter_3.44_source_patches.sh
 
       - name: Setup vcpkg dependencies
         run: |
@@ -243,7 +260,7 @@ jobs:
       - name: Restore bridge files
         uses: actions/download-artifact@v4
         with:
-          name: zdesk-bridge
+          name: zdesk-bridge-3.24.5
           path: zdesk
 
       - name: Install Rust (stable >= 1.95)
@@ -255,24 +272,29 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
 
-      - name: Install Linux system & codec dependencies
+      - name: Install Linux system & vcpkg dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            g++ gcc git curl wget nasm yasm libgtk-3-dev clang libxcb-randr0-dev \
+            g++ gcc git curl wget zip unzip tar nasm yasm libgtk-3-dev clang libxcb-randr0-dev \
             libxdo-dev libxfixes-dev libxcb-shape0-dev libxcb-xfixes0-dev libasound2-dev \
-            libpulse-dev cmake make ninja-build pkg-config protobuf-compiler \
-            libvpx-dev libopus-dev libaom-dev libyuv-dev libclang-dev \
+            libpulse-dev cmake make ninja-build pkg-config protobuf-compiler libclang-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          git clone https://github.com/microsoft/vcpkg.git $HOME/vcpkg
+          cd $HOME/vcpkg
+          git checkout ${{ env.VCPKG_COMMIT_ID }}
+          ./bootstrap-vcpkg.sh -disableMetrics
+          ./vcpkg install libvpx:x64-linux libyuv:x64-linux opus:x64-linux aom:x64-linux
+          echo "VCPKG_ROOT=$HOME/vcpkg" >> $GITHUB_ENV
 
       - name: Run Zdesk vnet unit & e2e tests
         working-directory: zdesk
         run: |
-          cargo test --lib --features linux-pkg-config vnet:: -- --nocapture
+          cargo test --lib vnet:: -- --nocapture
 
       - name: Build Rust library (release + flutter)
         working-directory: zdesk
-        run: cargo build --release --lib --features "flutter,linux-pkg-config"
+        run: cargo build --release --lib --features flutter
 
       - name: Build Flutter Linux app
         working-directory: zdesk/flutter

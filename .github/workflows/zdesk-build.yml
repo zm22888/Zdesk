@@ -234,11 +234,18 @@ jobs:
           flutter pub get
           flutter build macos --release
 
+      - name: Package macOS app (preserve symlinks and ad-hoc sign)
+        working-directory: zdesk/flutter/build/macos/Build/Products/Release
+        run: |
+          codesign --force --deep --entitlements ../../../../../macos/Runner/Release.entitlements -s - Zdesk.app
+          codesign --verify --deep --strict Zdesk.app
+          ditto -c -k --keepParent Zdesk.app Zdesk-macos-${{ matrix.arch }}.zip
+
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
           name: zdesk-macos-${{ matrix.arch }}
-          path: zdesk/flutter/build/macos/Build/Products/Release/*.app
+          path: zdesk/flutter/build/macos/Build/Products/Release/Zdesk-macos-${{ matrix.arch }}.zip
 
   build-linux:
     name: Build Linux x64

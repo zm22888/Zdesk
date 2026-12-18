@@ -260,6 +260,7 @@ pub(crate) fn build_easytier_config(
     let mut flags = toml_cfg.get_flags();
     flags.no_tun = true;
     flags.use_smoltcp = true;
+    flags.bind_device = false;
     flags.enable_encryption = true;
     flags.enable_ipv6 = false;
     toml_cfg.set_flags(flags);

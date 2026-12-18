@@ -230,6 +230,8 @@ jobs:
       - name: Build Flutter macOS app
         working-directory: zdesk/flutter
         run: |
+          echo "ARCHS = ${{ matrix.arch }}" >> macos/Runner/Configs/Release.xcconfig
+          echo "ONLY_ACTIVE_ARCH = YES" >> macos/Runner/Configs/Release.xcconfig
           flutter pub get
           flutter build macos --release
 

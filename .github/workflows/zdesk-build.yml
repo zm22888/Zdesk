@@ -154,11 +154,11 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-14
+            runner: macos-15
             triplet: arm64-osx
             flutter_version: "3.44.9"
           - arch: x86_64
-            runner: macos-13
+            runner: macos-15-intel
             triplet: x64-osx
             flutter_version: "3.24.5"
     runs-on: ${{ matrix.runner }}
@@ -262,7 +262,8 @@ jobs:
             g++ gcc git curl wget nasm yasm libgtk-3-dev clang libxcb-randr0-dev \
             libxdo-dev libxfixes-dev libxcb-shape0-dev libxcb-xfixes0-dev libasound2-dev \
             libpulse-dev cmake make ninja-build pkg-config protobuf-compiler \
-            libvpx-dev libopus-dev libaom-dev libyuv-dev libclang-dev
+            libvpx-dev libopus-dev libaom-dev libyuv-dev libclang-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - name: Run Zdesk vnet unit & e2e tests
         working-directory: zdesk

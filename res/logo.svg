@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="zdeskBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3539D6"/>
+      <stop offset="50%" stop-color="#1D75D1"/>
+      <stop offset="100%" stop-color="#05CFA0"/>
+    </linearGradient>
+    <mask id="zdeskNodes">
+      <rect width="256" height="256" fill="white"/>
+      <circle cx="145" cy="111" r="10.5" fill="black"/>
+      <circle cx="111" cy="145" r="10.5" fill="black"/>
+    </mask>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" ry="56" fill="url(#zdeskBg)"/>
+  <g mask="url(#zdeskNodes)">
+    <path d="M62 62 H194 V86 L104 170 H194 V194 H62 V170 L152 86 H62 Z" fill="#FFFFFF"/>
+    <circle cx="145" cy="111" r="20.5" fill="#FFFFFF"/>
+    <circle cx="111" cy="145" r="20.5" fill="#FFFFFF"/>
+  </g>
+</svg>

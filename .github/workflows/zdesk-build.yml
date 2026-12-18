@@ -1,0 +1,274 @@
+name: Zdesk Desktop Build (Windows / macOS / Linux)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [zdesk, main]
+    tags: ["v*"]
+
+env:
+  EASYTIER_REF: "f7d6fc8"
+  FLUTTER_VERSION: "3.24.5"
+  FLUTTER_MACOS_ARM_VERSION: "3.44.9"
+  FLUTTER_RUST_BRIDGE_VERSION: "1.80.1"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+
+jobs:
+  generate-bridge:
+    name: Generate Flutter Rust Bridge
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Zdesk
+        uses: actions/checkout@v4
+        with:
+          path: zdesk
+          submodules: recursive
+
+      - name: Checkout EasyTier (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: EasyTier/EasyTier
+          ref: ${{ env.EASYTIER_REF }}
+          path: third_party/EasyTier
+
+      - name: Install Rust (stable >= 1.95)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+
+      - name: Install codegen dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-dev libclang-dev clang protobuf-compiler
+          cargo install flutter_rust_bridge_codegen --version ${{ env.FLUTTER_RUST_BRIDGE_VERSION }} --features "uuid" --locked
+
+      - name: Generate bridge bindings
+        working-directory: zdesk
+        run: |
+          flutter_rust_bridge_codegen \
+            --rust-input ./src/flutter_ffi.rs \
+            --dart-output ./flutter/lib/generated_bridge.dart \
+            --c-output ./flutter/macos/Runner/bridge_generated.h
+          cp ./flutter/macos/Runner/bridge_generated.h ./flutter/ios/Runner/bridge_generated.h
+
+      - name: Upload bridge artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zdesk-bridge
+          path: |
+            zdesk/src/bridge_generated.rs
+            zdesk/src/bridge_generated.io.rs
+            zdesk/flutter/lib/generated_bridge.dart
+            zdesk/flutter/macos/Runner/bridge_generated.h
+            zdesk/flutter/ios/Runner/bridge_generated.h
+
+  build-windows:
+    name: Build Windows x64
+    needs: [generate-bridge]
+    runs-on: windows-2022
+    steps:
+      - name: Checkout Zdesk
+        uses: actions/checkout@v4
+        with:
+          path: zdesk
+          submodules: recursive
+
+      - name: Checkout EasyTier (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: EasyTier/EasyTier
+          ref: ${{ env.EASYTIER_REF }}
+          path: third_party/EasyTier
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@v4
+        with:
+          name: zdesk-bridge
+          path: zdesk
+
+      - name: Install Rust (stable >= 1.95)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+
+      - name: Setup vcpkg dependencies
+        shell: pwsh
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git C:\vcpkg
+          cd C:\vcpkg
+          git checkout ${{ env.VCPKG_COMMIT_ID }}
+          .\bootstrap-vcpkg.bat -disableMetrics
+          .\vcpkg.exe install libvpx:x64-windows-static libyuv:x64-windows-static opus:x64-windows-static aom:x64-windows-static
+          echo "VCPKG_ROOT=C:\vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Run Zdesk vnet unit & e2e tests
+        working-directory: zdesk
+        run: cargo test --lib vnet:: -- --nocapture
+
+      - name: Build Rust library (release + flutter)
+        working-directory: zdesk
+        run: cargo build --release --lib --features flutter
+
+      - name: Build Flutter Windows app
+        working-directory: zdesk/flutter
+        run: |
+          flutter pub get
+          flutter build windows --release
+
+      - name: Package Windows artifact
+        shell: pwsh
+        run: |
+          Copy-Item zdesk\target\release\librustdesk.dll zdesk\flutter\build\windows\x64\runner\Release\
+          Compress-Archive -Path zdesk\flutter\build\windows\x64\runner\Release\* -DestinationPath zdesk-windows-x64.zip
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zdesk-windows-x64
+          path: zdesk-windows-x64.zip
+
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    needs: [generate-bridge]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-14
+            triplet: arm64-osx
+            flutter_version: "3.44.9"
+          - arch: x86_64
+            runner: macos-13
+            triplet: x64-osx
+            flutter_version: "3.24.5"
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout Zdesk
+        uses: actions/checkout@v4
+        with:
+          path: zdesk
+          submodules: recursive
+
+      - name: Checkout EasyTier (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: EasyTier/EasyTier
+          ref: ${{ env.EASYTIER_REF }}
+          path: third_party/EasyTier
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@v4
+        with:
+          name: zdesk-bridge
+          path: zdesk
+
+      - name: Install Rust (stable >= 1.95)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ matrix.flutter_version }}
+          channel: stable
+
+      - name: Setup vcpkg dependencies
+        run: |
+          brew install cmake ninja nasm yasm protobuf
+          git clone https://github.com/microsoft/vcpkg.git $HOME/vcpkg
+          cd $HOME/vcpkg
+          git checkout ${{ env.VCPKG_COMMIT_ID }}
+          ./bootstrap-vcpkg.sh -disableMetrics
+          ./vcpkg install libvpx:${{ matrix.triplet }} libyuv:${{ matrix.triplet }} opus:${{ matrix.triplet }} aom:${{ matrix.triplet }}
+          echo "VCPKG_ROOT=$HOME/vcpkg" >> $GITHUB_ENV
+
+      - name: Run Zdesk vnet unit & e2e tests
+        working-directory: zdesk
+        run: cargo test --lib vnet:: -- --nocapture
+
+      - name: Build Rust library (release + flutter)
+        working-directory: zdesk
+        run: cargo build --release --lib --features flutter
+
+      - name: Build Flutter macOS app
+        working-directory: zdesk/flutter
+        run: |
+          flutter pub get
+          flutter build macos --release
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zdesk-macos-${{ matrix.arch }}
+          path: zdesk/flutter/build/macos/Build/Products/Release/Zdesk.app
+
+  build-linux:
+    name: Build Linux x64
+    needs: [generate-bridge]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Zdesk
+        uses: actions/checkout@v4
+        with:
+          path: zdesk
+          submodules: recursive
+
+      - name: Checkout EasyTier (pinned)
+        uses: actions/checkout@v4
+        with:
+          repository: EasyTier/EasyTier
+          ref: ${{ env.EASYTIER_REF }}
+          path: third_party/EasyTier
+
+      - name: Restore bridge files
+        uses: actions/download-artifact@v4
+        with:
+          name: zdesk-bridge
+          path: zdesk
+
+      - name: Install Rust (stable >= 1.95)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+
+      - name: Install Linux system & codec dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            g++ gcc git curl wget nasm yasm libgtk-3-dev clang libxcb-randr0-dev \
+            libxdo-dev libxfixes-dev libxcb-shape0-dev libxcb-xfixes0-dev libasound2-dev \
+            libpulse-dev cmake make ninja-build pkg-config protobuf-compiler \
+            libvpx-dev libopus-dev libaom-dev libyuv-dev libclang-dev
+
+      - name: Run Zdesk vnet unit & e2e tests
+        working-directory: zdesk
+        run: cargo test --lib --features linux-pkg-config vnet:: -- --nocapture
+
+      - name: Build Rust library (release + flutter)
+        working-directory: zdesk
+        run: cargo build --release --lib --features "flutter,linux-pkg-config"
+
+      - name: Build Flutter Linux app
+        working-directory: zdesk/flutter
+        run: |
+          flutter pub get
+          flutter build linux --release
+          cp ../target/release/liblibrustdesk.so build/linux/x64/release/bundle/lib/librustdesk.so
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zdesk-linux-x64
+          path: zdesk/flutter/build/linux/x64/release/bundle

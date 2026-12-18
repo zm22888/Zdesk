@@ -111,7 +111,8 @@ jobs:
 
       - name: Run Zdesk vnet unit & e2e tests
         working-directory: zdesk
-        run: cargo test --lib vnet:: -- --nocapture
+        run: |
+          cargo test --lib vnet:: -- --nocapture
 
       - name: Build Rust library (release + flutter)
         working-directory: zdesk
@@ -192,7 +193,8 @@ jobs:
 
       - name: Run Zdesk vnet unit & e2e tests
         working-directory: zdesk
-        run: cargo test --lib vnet:: -- --nocapture
+        run: |
+          cargo test --lib vnet:: -- --nocapture
 
       - name: Build Rust library (release + flutter)
         working-directory: zdesk
@@ -254,7 +256,8 @@ jobs:
 
       - name: Run Zdesk vnet unit & e2e tests
         working-directory: zdesk
-        run: cargo test --lib --features linux-pkg-config vnet:: -- --nocapture
+        run: |
+          cargo test --lib --features linux-pkg-config vnet:: -- --nocapture
 
       - name: Build Rust library (release + flutter)
         working-directory: zdesk

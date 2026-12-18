@@ -40,15 +40,25 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
 
+      - name: Cache flutter_rust_bridge_codegen
+        id: cache-frb
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/flutter_rust_bridge_codegen
+          key: frb-codegen-${{ env.FLUTTER_RUST_BRIDGE_VERSION }}
+
       - name: Install codegen dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y llvm-dev libclang-dev clang protobuf-compiler
-          cargo install flutter_rust_bridge_codegen --version ${{ env.FLUTTER_RUST_BRIDGE_VERSION }} --features "uuid" --locked
+          if [ "${{ steps.cache-frb.outputs.cache-hit }}" != "true" ]; then
+            cargo install flutter_rust_bridge_codegen --version ${{ env.FLUTTER_RUST_BRIDGE_VERSION }} --features "uuid" --locked
+          fi
 
       - name: Generate bridge bindings
         working-directory: zdesk
         run: |
+          (cd flutter && flutter pub get)
           flutter_rust_bridge_codegen \
             --rust-input ./src/flutter_ffi.rs \
             --dart-output ./flutter/lib/generated_bridge.dart \

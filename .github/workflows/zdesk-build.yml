@@ -220,12 +220,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: zdesk-macos-${{ matrix.arch }}
-          path: zdesk/flutter/build/macos/Build/Products/Release/Zdesk.app
+          path: zdesk/flutter/build/macos/Build/Products/Release/*.app
 
   build-linux:
     name: Build Linux x64
     needs: [generate-bridge]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout Zdesk
         uses: actions/checkout@v4

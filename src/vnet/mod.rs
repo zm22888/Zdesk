@@ -10,7 +10,7 @@ use easytier::{
 };
 use hbb_common::{
     anyhow::{anyhow, bail},
-    log, ResultType,
+    log, tokio, ResultType,
 };
 use serde::{Deserialize, Serialize};
 use std::{
